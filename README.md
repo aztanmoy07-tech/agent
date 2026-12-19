@@ -10,13 +10,19 @@ A terminal-based AI coding assistant that runs locally on an NVIDIA GPU (via Oll
 
 ## Quick Start (Local GPU with Ollama)
 
-1. **Install Ollama** and pull the 4 GB VRAM coding model:
+1. **Clone the repository:**
+   ```powershell
+   git clone https://github.com/aztanmoy07-tech/agent.git
+   cd agent
+   ```
+
+2. **Install Ollama** and pull the 4 GB VRAM coding model:
    ```powershell
    winget install Ollama.Ollama
    ollama pull qwen2.5-coder:3b
    ```
 
-2. **Create a virtual environment and install dependencies** (Python 3.11+):
+3. **Create a virtual environment and install dependencies** (Python 3.11+):
    ```powershell
    python -m venv .venv
    .\.venv\Scripts\Activate.ps1
@@ -24,13 +30,13 @@ A terminal-based AI coding assistant that runs locally on an NVIDIA GPU (via Oll
    python -m pip install --config-settings editable_mode=compat -e .
    ```
 
-3. **Verify GPU readiness and run tests:**
+4. **Verify GPU readiness and run tests:**
    ```powershell
    agent --check-gpu
    python -m unittest discover -s tests -v
    ```
 
-4. **Run the agent:**
+5. **Run the agent:**
    ```powershell
    agent                                    # Interactive mode
    agent "Inspect agent/config.py"          # One-shot task
