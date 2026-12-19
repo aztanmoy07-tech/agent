@@ -5,6 +5,7 @@ import argparse
 import sys
 
 from agent.config import Config, load_config
+from agent.dashboard import create_dashboard_server
 from agent.llm import LLMBackend, create_backend
 from agent.loop import run_task
 
@@ -101,6 +102,17 @@ def main() -> int:
         help="Hide [tool] progress lines.",
     )
     parser.add_argument(
+        "--dashboard",
+        action="store_true",
+        help="Launch the Universal AI Agent web dashboard.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Port for --dashboard (default: 8765).",
+    )
+    parser.add_argument(
         "task",
         nargs="*",
         help='Task to run once, for example: agent "inspect the project"',
@@ -123,6 +135,23 @@ def main() -> int:
         if not ok and config.provider == "local_gpu":
             _print_gpu_help(config.model)
         return 0 if ok else 1
+
+    if args.dashboard:
+        server = create_dashboard_server(
+            backend=backend,
+            config=config,
+            port=args.port,
+            auto_approve=args.yes,
+        )
+        print(f"Universal AI Agent Dashboard running at http://127.0.0.1:{args.port}")
+        print("Press Ctrl+C to stop.")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nDashboard stopped.")
+        finally:
+            server.server_close()
+        return 0
 
     messages: list[dict] = []
 

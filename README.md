@@ -3,7 +3,10 @@
 A terminal-based AI coding assistant that runs locally on an NVIDIA GPU (via Ollama or any OpenAI-compatible runtime) or via the Anthropic Messages API.
 
 ## Features
-- **Workspace-confined tools:** `list_dir`, `read_file` (with optional `start_line`/`end_line`), `search_files`, `write_file`, `edit_file`, and `run_command` (with confirmation prompt and timeout).
+- **Master + Specialized Multi-Agent Orchestration:** Master Agent delegates focused sub-tasks to `coding`, `testing`, `research`, `security`, and `memory` agents with scoped tool permissions.
+- **Workspace-confined tools:** `list_dir`, `read_file` (with optional `start_line`/`end_line`), `search_files`, `write_file`, `edit_file`, `run_command` (risk-classified with confirmation prompt and timeout), `web_fetch`, and `system_info`.
+- **Persistent SQLite memory & audit trail:** `memory_save`, `memory_search`, `memory_delete` backed by `agent_memory.db`, plus timestamped JSONL action auditing in `agent_audit.jsonl`.
+- **Universal Web Dashboard:** Launch `agent --dashboard` for a browser Control Centre (`http://127.0.0.1:8765`) with Master Agent Chat, System/GPU Monitor, Specialized Agents, Memory Centre, and Security Audit Log.
 - **Secret protection:** Blocks `.env`, keys, certificates, and credential files unless `allow_secrets = true` is explicitly set.
 - **4 GB VRAM friendly:** Configured for `qwen2.5-coder:3b` with streaming SSE output, text-JSON tool-call fallback, and automatic context-window trimming (`context_window = 4096`).
 - **Interactive slash commands:** `/help`, `/status`, `/clear`, `/model <name>`, `/quit`.
