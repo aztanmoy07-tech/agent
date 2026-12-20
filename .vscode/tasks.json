@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Agent: Start Dashboard",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/agent.exe",
+      "args": ["--dashboard"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "new" }
+    },
+    {
+      "label": "Agent: Start Interactive CLI",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/agent.exe",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "new" }
+    },
+    {
+      "label": "Agent: Check GPU Readiness",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/agent.exe",
+      "args": ["--check-gpu"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Agent: Run All Tests",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "unittest", "discover", "-s", "tests", "-v"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    }
+  ]
+}

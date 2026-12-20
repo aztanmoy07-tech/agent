@@ -1,0 +1,83 @@
+{
+  "name": "universal-ai-agent-bridge",
+  "displayName": "Universal AI Agent Bridge",
+  "description": "Connect VS Code, Cursor, or Windsurf to your local GPU Universal AI Agent dashboard and active file context.",
+  "version": "0.1.0",
+  "publisher": "aztanmoy07-tech",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Other", "Machine Learning"],
+  "activationEvents": [
+    "onCommand:universalAgent.openDashboard",
+    "onCommand:universalAgent.askSelection",
+    "onCommand:universalAgent.explainSelection",
+    "onCommand:universalAgent.generateTests",
+    "onView:universalAgent.sidebar"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "universalAgentContainer",
+          "title": "Universal Agent",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "universalAgentContainer": [
+        {
+          "type": "webview",
+          "id": "universalAgent.sidebar",
+          "name": "Workbench"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "universalAgent.openDashboard",
+        "title": "Universal Agent: Open Dashboard Panel"
+      },
+      {
+        "command": "universalAgent.askSelection",
+        "title": "Universal Agent: Ask About Active File / Selection"
+      },
+      {
+        "command": "universalAgent.explainSelection",
+        "title": "Universal Agent: Explain Selection"
+      },
+      {
+        "command": "universalAgent.generateTests",
+        "title": "Universal Agent: Generate Unit Tests for Active File"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "universalAgent.askSelection",
+          "group": "universalAgent@1"
+        },
+        {
+          "command": "universalAgent.explainSelection",
+          "group": "universalAgent@2"
+        },
+        {
+          "command": "universalAgent.generateTests",
+          "group": "universalAgent@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Universal AI Agent",
+      "properties": {
+        "universalAgent.dashboardUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8765",
+          "description": "URL of the running Universal AI Agent dashboard server."
+        }
+      }
+    }
+  }
+}

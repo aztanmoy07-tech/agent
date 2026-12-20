@@ -8,6 +8,7 @@ from agent.config import Config, load_config
 from agent.dashboard import create_dashboard_server
 from agent.llm import LLMBackend, create_backend
 from agent.loop import run_task
+from agent.mcp_server import serve_mcp_stdio
 
 
 def _handle_slash_command(
@@ -113,6 +114,11 @@ def main() -> int:
         help="Port for --dashboard (default: 8765).",
     )
     parser.add_argument(
+        "--mcp",
+        action="store_true",
+        help="Run as a stdio MCP (Model Context Protocol) server for IDEs.",
+    )
+    parser.add_argument(
         "task",
         nargs="*",
         help='Task to run once, for example: agent "inspect the project"',
@@ -121,6 +127,17 @@ def main() -> int:
 
     try:
         config = load_config(args.config)
+    except Exception as exc:
+        print(
+            f"Configuration error ({type(exc).__name__}): {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.mcp:
+        return serve_mcp_stdio(config=config, auto_approve=args.yes)
+
+    try:
         backend = create_backend(config)
     except Exception as exc:
         print(

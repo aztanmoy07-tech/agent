@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "universal-ai-agent": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/.venv/Scripts/agent.exe",
+      "args": ["--mcp", "--config", "${workspaceFolder}/agent.toml"]
+    }
+  }
+}

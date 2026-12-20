@@ -48,6 +48,11 @@ A terminal-based AI coding assistant that runs locally on an NVIDIA GPU (via Oll
    agent --quiet "Search for load_config"   # Hide [tool] progress lines
    ```
 
+## IDE Integration (VS Code, Cursor, Windsurf & MCP)
+- **MCP Server (works with any MCP-capable IDE):** Run `agent --mcp --config agent.toml`, or open this folder in VS Code where [.vscode/mcp.json](.vscode/mcp.json) is preconfigured to expose all agent tools (files, Excel/CSV, Word, PowerPoint, PDF, memory, system info).
+- **VS Code Extension:** Open `integrations/vscode-extension` in VS Code and press `F5` (or copy it into `%USERPROFILE%\.vscode\extensions\universal-ai-agent-bridge`) for an embedded Dashboard sidebar and right-click commands (*Ask About Active File / Selection*, *Explain Selection*, *Generate Unit Tests*).
+- **VS Code Tasks:** Preconfigured in [.vscode/tasks.json](.vscode/tasks.json) to start the dashboard, CLI, GPU check, or test suite from the Command Palette.
+
 ## Using Anthropic Instead of Local GPU
 
 Edit `agent.toml`:
