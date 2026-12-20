@@ -10,7 +10,7 @@ import urllib.request
 
 from agent.audit import AuditLogger, classify_command_risk
 from agent.config import Config
-from agent.dashboard import create_dashboard_server
+from agent.dashboard import _parse_run_output, create_dashboard_server
 from agent.llm import LLMResponse, LocalGPUBackend, ToolCall
 from agent.loop import TOOLS, _dispatch_tool
 from agent.memory import MemoryStore
@@ -135,6 +135,47 @@ class UniversalAgentTests(unittest.TestCase):
                     urllib.request.urlopen(f"http://127.0.0.1:{port}/api/memories").read().decode("utf-8")
                 )
                 self.assertEqual(len(mems), 1)
+
+                # Test /api/models and /api/model hot-switching
+                with patch.object(backend, "list_models", return_value=["qwen2.5-coder:3b", "llama3.2:1b"]):
+                    models_resp = json.loads(
+                        urllib.request.urlopen(f"http://127.0.0.1:{port}/api/models").read().decode("utf-8")
+                    )
+                self.assertIn("qwen2.5-coder:3b", models_resp["models"])
+
+                switch_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/model",
+                    data=json.dumps({"model": "llama3.2:1b"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                switched = json.loads(urllib.request.urlopen(switch_req).read().decode("utf-8"))
+                self.assertEqual(switched["model"], "llama3.2:1b")
+
+                # Test /api/memories/delete
+                del_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/memories/delete",
+                    data=json.dumps({"key": "k1", "scope": "project"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                deleted = json.loads(urllib.request.urlopen(del_req).read().decode("utf-8"))
+                self.assertEqual(deleted["deleted"], 1)
+
+                # Test /api/chat/clear
+                clr_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/chat/clear",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                cleared = json.loads(urllib.request.urlopen(clr_req).read().decode("utf-8"))
+                self.assertTrue(cleared["cleared"])
+
+                # Test tool/reply parser
+                tools, reply = _parse_run_output("[tool] system_info()\n\nagent> GPU is healthy.")
+                self.assertEqual(tools, ["[tool] system_info()"])
+                self.assertEqual(reply, "GPU is healthy.")
             finally:
                 server.shutdown()
                 server.server_close()

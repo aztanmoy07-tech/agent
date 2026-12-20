@@ -42,6 +42,8 @@ class LLMBackend(Protocol):
 
     def health_check(self) -> tuple[bool, str]: ...
 
+    def list_models(self) -> list[str]: ...
+
 
 def _to_openai_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     converted: list[dict[str, Any]] = []
@@ -126,6 +128,23 @@ class LocalGPUBackend:
         self.context_window = context_window
         self.api_key = api_key
         self.timeout = timeout
+
+    def list_models(self) -> list[str]:
+        req = urllib.request.Request(
+            f"{self.base_url}/models",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5.0) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return []
+        return [
+            item.get("id", "")
+            for item in payload.get("data", [])
+            if isinstance(item, dict) and item.get("id")
+        ]
 
     def health_check(self) -> tuple[bool, str]:
         req = urllib.request.Request(
@@ -331,6 +350,9 @@ class AnthropicBackend:
 
     def health_check(self) -> tuple[bool, str]:
         return True, f"Anthropic backend configured with model '{self.config.model}'."
+
+    def list_models(self) -> list[str]:
+        return [self.config.model]
 
     def generate(
         self,
