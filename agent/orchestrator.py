@@ -66,6 +66,47 @@ SPECIALIZED_AGENTS: dict[str, AgentProfile] = {
         ),
         allowed_tools=("memory_save", "memory_search", "memory_delete", "read_file"),
     ),
+    "office": AgentProfile(
+        role="office",
+        description="Creates, reads, and edits Excel spreadsheets, Word documents, PDFs, and PowerPoint decks.",
+        system_prompt=(
+            "You are the Office Agent. Use read_spreadsheet, write_spreadsheet, "
+            "append_spreadsheet_rows, read_document, write_word_doc, append_word_doc, "
+            "and create_presentation to handle Excel (.xlsx/.csv), Word (.docx), PDF (.pdf), "
+            "and PowerPoint (.pptx) files inside the workspace."
+        ),
+        allowed_tools=(
+            "list_dir",
+            "read_file",
+            "read_spreadsheet",
+            "write_spreadsheet",
+            "append_spreadsheet_rows",
+            "read_document",
+            "write_word_doc",
+            "append_word_doc",
+            "create_presentation",
+        ),
+    ),
+    "data": AgentProfile(
+        role="data",
+        description="Analyzes CSV/Excel datasets, builds reports, and runs data scripts.",
+        system_prompt=(
+            "You are the Data Agent. Inspect spreadsheets with read_spreadsheet, "
+            "generate or update Excel/CSV outputs with write_spreadsheet, and run "
+            "Python analysis scripts with run_command when needed."
+        ),
+        allowed_tools=(
+            "list_dir",
+            "read_file",
+            "search_files",
+            "write_file",
+            "read_spreadsheet",
+            "write_spreadsheet",
+            "append_spreadsheet_rows",
+            "read_document",
+            "run_command",
+        ),
+    ),
 }
 
 

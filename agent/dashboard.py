@@ -833,6 +833,8 @@ DASHBOARD_HTML = r"""<!doctype html>
                 <option value="research">@research</option>
                 <option value="security">@security</option>
                 <option value="memory">@memory</option>
+                <option value="office">@office</option>
+                <option value="data">@data</option>
               </select>
               <span class="composer-hint" id="composer-hint">Local GPU ready</span>
             </div>
