@@ -19,4 +19,5 @@ build/
 
 # Runtime agent state
 agent_memory.db
+agent_sessions.db
 agent_audit.jsonl

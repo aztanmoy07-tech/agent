@@ -9,6 +9,7 @@ from agent.dashboard import create_dashboard_server
 from agent.llm import LLMBackend, create_backend
 from agent.loop import run_task
 from agent.mcp_server import serve_mcp_stdio
+from agent.sessions import SessionStore
 
 
 def _handle_slash_command(
@@ -16,6 +17,8 @@ def _handle_slash_command(
     config: Config,
     backend: LLMBackend,
     messages: list[dict],
+    session_store: SessionStore | None = None,
+    session_state: dict[str, str | None] | None = None,
 ) -> tuple[bool, Config, LLMBackend]:
     """Handle interactive slash commands. Returns (handled, config, backend)."""
     parts = command.split(maxsplit=1)
@@ -24,12 +27,44 @@ def _handle_slash_command(
 
     if cmd == "/help":
         print(
-            "Commands: /help, /status, /clear, /model <name>, /quit",
+            "Commands: /help, /status, /history, /load <id>, /clear, /model <name>, /quit",
         )
+        return True, config, backend
+
+    if cmd == "/history":
+        store = session_store or SessionStore(config.workspace / "agent_sessions.db")
+        sessions = store.list_sessions(limit=15)
+        if not sessions:
+            print("No saved chats yet.")
+        else:
+            print("Saved chats:")
+            for s in sessions:
+                print(f"  {s.id}  ({s.message_count} msgs)  {s.title}")
+        return True, config, backend
+
+    if cmd == "/load":
+        if not arg:
+            print("Usage: /load <session_id>  (run /history to see IDs)")
+            return True, config, backend
+        store = session_store or SessionStore(config.workspace / "agent_sessions.db")
+        loaded = store.get_session(arg)
+        if loaded is None:
+            print(f"Chat session '{arg}' not found.")
+            return True, config, backend
+        messages.clear()
+        messages.extend(
+            m for m in loaded["raw_messages"]
+            if isinstance(m, dict) and m.get("role") in {"user", "assistant", "tool"}
+        )
+        if session_state is not None:
+            session_state["id"] = loaded["id"]
+        print(f"Loaded chat '{loaded['title']}' ({len(messages)} messages).")
         return True, config, backend
 
     if cmd == "/clear":
         messages.clear()
+        if session_state is not None:
+            session_state["id"] = None
         print("Conversation history cleared.")
         return True, config, backend
 
@@ -171,10 +206,13 @@ def main() -> int:
         return 0
 
     messages: list[dict] = []
+    session_store = SessionStore(config.workspace / "agent_sessions.db")
+    session_state: dict[str, str | None] = {"id": None}
 
     task = " ".join(args.task).strip()
     if task:
         try:
+            active_sid = session_store.ensure_session(None, first_prompt=task, model=config.model)
             run_task(
                 backend,
                 config,
@@ -184,6 +222,7 @@ def main() -> int:
                 auto_approve=args.yes,
                 show_tools=not args.quiet,
             )
+            session_store.save_llm_messages(active_sid, messages, model=config.model)
         except Exception as exc:
             print(
                 f"Agent stopped ({type(exc).__name__}): {exc}",
@@ -216,11 +255,18 @@ def main() -> int:
                 config,
                 backend,
                 messages,
+                session_store=session_store,
+                session_state=session_state,
             )
             if handled:
                 continue
 
         try:
+            session_state["id"] = session_store.ensure_session(
+                session_state["id"],
+                first_prompt=task,
+                model=config.model,
+            )
             run_task(
                 backend,
                 config,
@@ -229,6 +275,11 @@ def main() -> int:
                 confirm_fn=_confirm_command,
                 auto_approve=args.yes,
                 show_tools=not args.quiet,
+            )
+            session_store.save_llm_messages(
+                session_state["id"],
+                messages,
+                model=config.model,
             )
         except Exception as exc:
             print(

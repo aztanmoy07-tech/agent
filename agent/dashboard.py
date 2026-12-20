@@ -21,6 +21,7 @@ from agent.llm import LLMBackend, create_backend
 from agent.loop import run_task
 from agent.memory import MemoryStore
 from agent.orchestrator import SPECIALIZED_AGENTS
+from agent.sessions import SessionStore
 from agent.tools.device import get_system_info
 
 
@@ -116,7 +117,7 @@ DASHBOARD_HTML = r"""<!doctype html>
     }
     .new-chat-btn:hover { background: var(--surface-2); border-color: #35415e; }
 
-    .nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+    .nav { display: flex; flex-direction: column; gap: 3px; }
     .nav-btn {
       width: 100%;
       display: flex;
@@ -158,6 +159,56 @@ DASHBOARD_HTML = r"""<!doctype html>
       font-size: 12px;
       color: var(--muted);
     }
+    .recent-wrap {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .recent-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 0 6px;
+    }
+    .recent-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
+    }
+    .recent-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 8px;
+      padding: 6px 8px;
+      color: var(--text-soft);
+      font-size: 12.5px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .recent-item:hover { background: var(--surface); color: var(--text); }
+    .recent-item.active { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .recent-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recent-del {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 3px;
+      opacity: 0;
+    }
+    .recent-item:hover .recent-del { opacity: 1; }
+    .recent-del:hover { color: var(--err); }
     .gpu-mini {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -717,7 +768,7 @@ DASHBOARD_HTML = r"""<!doctype html>
 
     @media (max-width: 860px) {
       .sidebar { width: 68px; padding: 10px 8px; }
-      .brand-text, .nav-label, .nav-count, .sidebar-footer { display: none; }
+      .brand-text, .nav-label, .nav-count, .recent-wrap, .sidebar-footer { display: none; }
       .nav-btn { justify-content: center; padding: 10px; }
       .new-chat-btn .label { display: none; }
       .starters { grid-template-columns: 1fr; }
@@ -764,6 +815,11 @@ DASHBOARD_HTML = r"""<!doctype html>
         <span class="nav-label">System &amp; GPU</span>
       </button>
     </nav>
+
+    <div class="recent-wrap">
+      <div class="recent-title">Recent Chats</div>
+      <div class="recent-list" id="recent-list"></div>
+    </div>
 
     <div class="sidebar-footer">
       <div class="gpu-mini">
@@ -939,7 +995,8 @@ DASHBOARD_HTML = r"""<!doctype html>
       allAudits: [],
       sending: false,
       currentModel: '',
-      models: []
+      models: [],
+      sessionId: null
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1227,8 +1284,74 @@ DASHBOARD_HTML = r"""<!doctype html>
       renderAudits();
     }
 
+    async function refreshSessions() {
+      const sessions = await (await fetch('/api/sessions')).json();
+      const el = $('recent-list');
+      if (!sessions.length) {
+        el.innerHTML = '<div style="font-size:11.5px; color:var(--muted); padding:4px 6px;">No saved chats yet</div>';
+        return;
+      }
+      el.innerHTML = sessions.map((s) => `
+        <div class="recent-item ${s.id === state.sessionId ? 'active' : ''}" data-sid="${escapeHtml(s.id)}" title="${escapeHtml(s.title)}">
+          <span>${escapeHtml(s.title)}</span>
+          <button class="recent-del" type="button" data-del-sid="${escapeHtml(s.id)}" title="Delete chat">&times;</button>
+        </div>
+      `).join('');
+      el.querySelectorAll('[data-sid]').forEach((item) => {
+        item.addEventListener('click', (ev) => {
+          if (ev.target.dataset.delSid) return;
+          loadSession(item.dataset.sid);
+        });
+      });
+      el.querySelectorAll('[data-del-sid]').forEach((btn) => {
+        btn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          const sid = btn.dataset.delSid;
+          await fetch('/api/sessions/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: sid })
+          });
+          if (state.sessionId === sid) {
+            state.sessionId = null;
+            $('chat-messages').innerHTML = `<div class="welcome" id="welcome-screen"><h2>How can I help today?</h2><p>Chat deleted. Start a new conversation anytime.</p></div>`;
+          }
+          showToast('Chat deleted');
+          refreshSessions();
+        });
+      });
+    }
+
+    async function loadSession(sessionId) {
+      const data = await (await fetch('/api/sessions/' + encodeURIComponent(sessionId))).json();
+      if (!data || data.error) {
+        showToast(data.error || 'Could not load chat');
+        return;
+      }
+      state.sessionId = data.id;
+      const box = $('chat-messages');
+      box.innerHTML = '';
+      for (const msg of (data.messages || [])) {
+        if (msg.role === 'user') {
+          appendUserMessage(msg.text || '');
+        } else {
+          const row = document.createElement('div');
+          row.className = 'msg assistant';
+          row.innerHTML = `<div class="avatar">AI</div><div class="bubble"></div>`;
+          box.appendChild(row);
+          populateAssistantRow(row, { reply: msg.text, tools: msg.tools || [] }, (msg.elapsed_ms || 0) / 1000);
+        }
+      }
+      if (!box.children.length) {
+        box.innerHTML = `<div class="welcome" id="welcome-screen"><h2>Empty chat</h2><p>Send a message to continue.</p></div>`;
+      }
+      switchView('chat');
+      refreshSessions();
+      refreshStatus();
+    }
+
     async function refreshAll() {
-      await Promise.all([refreshStatus(), refreshMemories(), refreshAudits()]);
+      await Promise.all([refreshStatus(), refreshMemories(), refreshAudits(), refreshSessions()]);
     }
 
     function appendUserMessage(text) {
@@ -1293,9 +1416,10 @@ DASHBOARD_HTML = r"""<!doctype html>
         const resp = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ task })
+          body: JSON.stringify({ task, session_id: state.sessionId, display_text: displayText })
         });
         const data = await resp.json();
+        if (data.session_id) state.sessionId = data.session_id;
         populateAssistantRow(pendingRow, data, (performance.now() - started) / 1000);
       } catch (err) {
         populateAssistantRow(pendingRow, { error: String(err) }, (performance.now() - started) / 1000);
@@ -1336,14 +1460,16 @@ DASHBOARD_HTML = r"""<!doctype html>
 
     $('new-chat-btn').addEventListener('click', async () => {
       await fetch('/api/chat/clear', { method: 'POST' });
+      state.sessionId = null;
       $('chat-messages').innerHTML = `
         <div class="welcome" id="welcome-screen">
           <h2>New conversation started</h2>
-          <p>Context history has been cleared for fresh VRAM headroom.</p>
+          <p>Previous chats are saved in the left sidebar.</p>
         </div>
       `;
       switchView('chat');
-      showToast('Conversation cleared');
+      showToast('Started new chat');
+      refreshSessions();
       refreshStatus();
     });
 
@@ -1456,10 +1582,11 @@ def create_dashboard_server(
     auto_approve: bool = False,
 ) -> ThreadingHTTPServer:
     memory_store = MemoryStore(config.workspace / "agent_memory.db")
+    session_store = SessionStore(config.workspace / "agent_sessions.db")
     audit_logger = AuditLogger(config.workspace / "agent_audit.jsonl")
     messages: list[dict[str, Any]] = []
     chat_lock = threading.Lock()
-    state: dict[str, Any] = {"backend": backend, "config": config}
+    state: dict[str, Any] = {"backend": backend, "config": config, "session_id": None}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
@@ -1544,6 +1671,31 @@ def create_dashboard_server(
                 self._send_json(audit_logger.recent(limit=60))
                 return
 
+            if parsed.path == "/api/sessions":
+                self._send_json([asdict(s) for s in session_store.list_sessions(limit=50)])
+                return
+
+            if parsed.path.startswith("/api/sessions/"):
+                sid = parsed.path[len("/api/sessions/"):].strip()
+                loaded = session_store.get_session(sid)
+                if loaded is None:
+                    self._send_json({"error": "Session not found"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                with chat_lock:
+                    state["session_id"] = sid
+                    messages.clear()
+                    messages.extend(
+                        m for m in loaded["raw_messages"]
+                        if isinstance(m, dict) and m.get("role") in {"user", "assistant", "tool"}
+                    )
+                self._send_json({
+                    "id": loaded["id"],
+                    "title": loaded["title"],
+                    "model": loaded["model"],
+                    "messages": loaded["messages"],
+                })
+                return
+
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:
@@ -1597,19 +1749,49 @@ def create_dashboard_server(
             if parsed.path == "/api/chat/clear":
                 with chat_lock:
                     messages.clear()
+                    state["session_id"] = None
                 self._send_json({"cleared": True})
+                return
+
+            if parsed.path == "/api/sessions/delete":
+                try:
+                    data = self._read_json()
+                    sid = str(data.get("id", "")).strip()
+                    deleted = session_store.delete_session(sid)
+                    with chat_lock:
+                        if state["session_id"] == sid:
+                            state["session_id"] = None
+                            messages.clear()
+                    self._send_json({"deleted": deleted})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
                 return
 
             if parsed.path == "/api/chat":
                 try:
                     data = self._read_json()
                     task = str(data.get("task", "")).strip()
+                    display_text = str(data.get("display_text", task)).strip() or task
+                    req_sid = data.get("session_id")
                     if not task:
                         self._send_json({"error": "task is required"}, status=HTTPStatus.BAD_REQUEST)
                         return
                     buf = io.StringIO()
                     started = time.perf_counter()
                     with chat_lock:
+                        active_sid = session_store.ensure_session(
+                            str(req_sid).strip() if req_sid else state["session_id"],
+                            first_prompt=display_text,
+                            model=state["config"].model,
+                        )
+                        state["session_id"] = active_sid
+                        session_store.append_display_message(
+                            active_sid,
+                            role="user",
+                            display_text=display_text,
+                            model=state["config"].model,
+                            raw_message={"role": "user", "content": task},
+                        )
                         run_task(
                             state["backend"],
                             state["config"],
@@ -1620,11 +1802,21 @@ def create_dashboard_server(
                             memory_store=memory_store,
                             audit_logger=audit_logger,
                         )
-                    elapsed_ms = int((time.perf_counter() - started) * 1000)
-                    raw_out = buf.getvalue().strip()
-                    tools, reply = _parse_run_output(raw_out)
+                        elapsed_ms = int((time.perf_counter() - started) * 1000)
+                        raw_out = buf.getvalue().strip()
+                        tools, reply = _parse_run_output(raw_out)
+                        session_store.append_display_message(
+                            active_sid,
+                            role="assistant",
+                            display_text=reply or raw_out,
+                            tools=tools,
+                            elapsed_ms=elapsed_ms,
+                            model=state["config"].model,
+                            raw_message={"role": "assistant", "content": reply or raw_out},
+                        )
                     self._send_json(
                         {
+                            "session_id": active_sid,
                             "output": raw_out,
                             "reply": reply,
                             "tools": tools,
